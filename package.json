@@ -4,7 +4,7 @@
   "description": "Bring GTA V/Red dead 2/Latest News to your discord server or RSS feed.",
   "main": "src/poller.js",
   "engines": {
-    "node": ">=18"
+    "node": ">=22.12.0"
   },
   "scripts": {
     "start": "node index.js",
@@ -37,7 +37,7 @@
   "dependencies": {
     "feed": "^5.1.0",
     "js-yaml": "^4.1.1",
-    "puppeteer": "^24.0.0"
+    "puppeteer": "^26.3.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -58,7 +58,7 @@ docker-compose up -d
 - Configuration (`config.yaml`) and data (`newswire_articles.json`) are mounted as volumes, so you can edit config or check data without entering the container.
 
 ### 3. Running Locally (Node.js)
-Ensure you have [Node.js](https://nodejs.org/) installed.
+Ensure you have [Node.js](https://nodejs.org/) 22.12 or newer installed.
 
 ```bash
 # Install dependencies
