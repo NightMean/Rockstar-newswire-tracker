@@ -30,7 +30,7 @@ The application is configured via `config.yaml`.
 ```yaml
 services:
   rockstar-newswire-tracker:
-    image: nightmean/rockstar-newswire:2.1.1
+    image: nightmean/rockstar-newswire:2.1.2
     container_name: rockstar-newswire-tracker
     restart: unless-stopped
     ports:
