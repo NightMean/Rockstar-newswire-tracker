@@ -157,14 +157,19 @@ class NewswirePoller {
 
         newArticles.reverse(); // Send oldest first
         for (const article of newArticles) {
-            const delivered = await this.notifier.send(article);
+            const articleId = article.id.toString();
+            if (!this.store.claim(articleId)) continue;
 
-            if (delivered) {
-                // Persist as seen only after a successful delivery so a failed
-                // send is retried on the next refresh instead of being lost.
-                this.store.markSeen(article.id.toString(), article.link);
-            } else {
-                log.error(`[ERROR] Failed to deliver article ${article.id}; will retry next refresh.`);
+            try {
+                if (await this.notifier.send(article)) {
+                    // Persist as seen only after a successful delivery so a failed
+                    // send is retried on the next refresh instead of being lost.
+                    this.store.markSeen(articleId, article.link);
+                } else {
+                    log.error(`[ERROR] Failed to deliver article ${articleId}; will retry next refresh.`);
+                }
+            } finally {
+                this.store.release(articleId);
             }
             await new Promise(r => setTimeout(r, this.rateLimitDelayMs)); // Rate limit between sends
         }

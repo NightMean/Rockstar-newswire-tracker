@@ -9,6 +9,8 @@ const log = require('./logger');
 const newsDir = path.join(__dirname, '../config/newswire_articles.json');
 
 let articles = null;
+// Articles being delivered right now, shared by all genres
+const claimed = new Set();
 
 // Loaded once at startup; every consumer awaits this before touching the store.
 const loaded = new Promise((resolve) => {
@@ -39,6 +41,19 @@ function has(articleId) {
     return Boolean(articles && articles[articleId]);
 }
 
+// Reserves an unseen article for delivery. Returns false when it is already
+// seen or another genre is delivering it, so an article listed in several
+// genres is sent once. Every successful claim must be released.
+function claim(articleId) {
+    if (has(articleId) || claimed.has(articleId)) return false;
+    claimed.add(articleId);
+    return true;
+}
+
+function release(articleId) {
+    claimed.delete(articleId);
+}
+
 function markSeen(articleId, url) {
     if (!articles || articles[articleId]) return;
     articles[articleId] = url;
@@ -55,5 +70,7 @@ function markSeen(articleId, url) {
 module.exports = {
     whenLoaded,
     has,
+    claim,
+    release,
     markSeen
 };

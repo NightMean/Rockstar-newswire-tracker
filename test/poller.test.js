@@ -5,10 +5,13 @@ const { NewswirePoller } = require('../src/poller');
 // ---- fakes ----------------------------------------------------------------
 
 function makeStore(seen = {}) {
+    const claimed = new Set();
     return {
         seen,
         whenLoaded: async () => { },
         has: (id) => Boolean(seen[id]),
+        claim: (id) => !seen[id] && !claimed.has(id) && Boolean(claimed.add(id)),
+        release: (id) => claimed.delete(id),
         markSeen(id, url) { this.seen[id] = url; }
     };
 }
@@ -130,11 +133,27 @@ test('processNewArticles marks seen only after successful delivery', async () =>
 
 test('failed delivery leaves the article unseen so it is retried', async () => {
     const store = makeStore();
-    const poller = makePoller({ store, notifier: makeNotifier(false) });
+    const article = { id: 'fail1', title: 't', link: 'l', tags: [] };
 
-    await poller.processNewArticles([{ id: 'fail1', title: 't', link: 'l', tags: [] }]);
-
+    await makePoller({ store, notifier: makeNotifier(false) }).processNewArticles([article]);
     assert.deepStrictEqual(Object.keys(store.seen), []);
+
+    const retry = makeNotifier(true);
+    await makePoller({ store, notifier: retry }).processNewArticles([article]);
+    assert.deepStrictEqual(retry.calls, ['fail1']);
+});
+
+test('an article listed in two genres is delivered once', async () => {
+    const store = makeStore();
+    const notifier = makeNotifier(true);
+    const article = { id: 'shared', title: 't', link: 'l', tags: [] };
+
+    await Promise.all([
+        makePoller({ store, notifier }).processNewArticles([article]),
+        makePoller({ store, notifier }).processNewArticles([article])
+    ]);
+
+    assert.deepStrictEqual(notifier.calls, ['shared']);
 });
 
 test('requestListWithTokenRefresh refreshes the hash and retries once on expiry', async () => {
