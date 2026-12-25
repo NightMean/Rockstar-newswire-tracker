@@ -89,7 +89,7 @@ class NewswireApi {
 
     // Resolves the full article payload (tina content tree etc.) or null when
     // the article cannot be fetched — callers skip articles instead of failing.
-    fetchArticle(id) {
+    async fetchArticle(id) {
         const searchParams = new URLSearchParams([
             ['operationName', 'NewswirePost'],
             ['variables', JSON.stringify({
@@ -104,31 +104,14 @@ class NewswireApi {
             })]
         ]);
 
-        return new Promise((resolve) => {
-            const req = request(mainLink + searchParams.toString(), requestOptions, (res) => {
-                if (res.statusCode < 200 || res.statusCode > 299) {
-                    // Consume the body so the socket is freed, then skip this article
-                    res.resume();
-                    resolve(null);
-                    return;
-                }
-
-                let responseBody = "";
-                res.on('data', (chunk) => { responseBody += chunk; });
-                res.on('end', () => {
-                    try {
-                        const json = JSON.parse(responseBody);
-                        resolve(json.data && json.data.post ? json.data.post : null);
-                    } catch (e) { resolve(null); }
-                });
-            });
-            req.on('timeout', () => {
-                // Destroying emits 'error' below, which resolves(null)
-                req.destroy(new Error('Article request timed out'));
-            });
-            req.on('error', () => { resolve(null); });
-            req.end();
-        });
+        try {
+            const json = await graphRequest(mainLink + searchParams.toString());
+            if (json?.data?.post) return json.data.post;
+            log.warn(`[WARN] No article payload for ${id}: ${json?.errors?.[0]?.message || 'empty response'}`);
+        } catch (e) {
+            log.warn(`[WARN] Article request failed for ${id}: ${e.message}`);
+        }
+        return null;
     }
 }
 
@@ -142,6 +125,9 @@ function graphRequest(url) {
                 return;
             }
 
+            // A connection dropped mid-body errors on the response, not the
+            // request; without this the promise would never settle.
+            res.on('error', reject);
             res.setEncoding('utf8');
             let responseBody = "";
             res.on('data', (chunk) => {
