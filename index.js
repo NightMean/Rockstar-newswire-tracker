@@ -140,86 +140,87 @@ uniqueGenres.forEach(genre => {
     });
 });
 
-// Start RSS Server if enabled
-if (config.enableRSS) {
-    const server = http.createServer((req, res) => {
-        // Liveness endpoint for orchestrators; answers even while feeds initialize
-        if (req.url === '/healthz') {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ status: 'ok', version: packageJson.version }));
+// The HTTP server also runs without RSS: the container health check needs /healthz
+const server = http.createServer((req, res) => {
+    // Feed readers may append a query string (e.g. a cache buster)
+    const urlPath = req.url.split('?')[0];
+
+    // Liveness endpoint for orchestrators; answers even while feeds initialize
+    if (urlPath === '/healthz') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'ok', version: packageJson.version }));
+        return;
+    }
+
+    log.info(`[SERVER] Request: ${req.method} ${req.url}`);
+
+    // Routing
+    let targetFile = null;
+    if (!config.enableRSS) {
+        // Only /healthz is served
+    } else if (MERGE_FEEDS) {
+        if (urlPath === '/' || urlPath === '/rss' || urlPath === '/feed.xml') {
+            targetFile = 'feed.xml';
+        }
+    } else {
+        // Try to match /feed-[genre].xml; sanitize against path traversal
+        if (urlPath.startsWith('/feed-') && urlPath.endsWith('.xml')) {
+            targetFile = sanitizeFeedFilename(urlPath);
+        } else if (urlPath === '/' || urlPath === '/rss') {
+            // Index of the available feeds
+            res.writeHead(200, { 'Content-Type': 'text/html' });
+            const links = Object.keys(allArticles).map(g => {
+                const urlGenre = g.replace(/_/g, '-');
+                return `<li><a href="/feed-${urlGenre}.xml">${g}</a></li>`;
+            }).join('');
+            res.end(`<h1>Rockstar Newswire RSS Feeds</h1><ul>${links}</ul>`);
             return;
         }
+    }
 
-        log.info(`[SERVER] Request: ${req.method} ${req.url}`);
-
-        // Routing
-        let targetFile = null;
-        if (MERGE_FEEDS) {
-            if (req.url === '/' || req.url === '/rss' || req.url === '/feed.xml') {
-                targetFile = 'feed.xml';
-            }
-        } else {
-            // Try to match /feed-[genre].xml; sanitize against path traversal
-            if (req.url.startsWith('/feed-') && req.url.endsWith('.xml')) {
-                targetFile = sanitizeFeedFilename(req.url);
-            } else if (req.url === '/' || req.url === '/rss') {
-                // Index listing? Or just 404? 
-                // Let's list rockstar newswire available feeds
-                res.writeHead(200, { 'Content-Type': 'text/html' });
-                const links = Object.keys(allArticles).map(g => {
-                    const urlGenre = g.replace(/_/g, '-');
-                    return `<li><a href="/feed-${urlGenre}.xml">${g}</a></li>`;
-                }).join('');
-                res.end(`<h1>Rockstar Newswire RSS Feeds</h1><ul>${links}</ul>`);
-                return;
-            }
-        }
-
-        if (targetFile) {
-            fs.readFile(path.join(FEEDS_DIR, targetFile), (err, content) => {
-                if (err) {
-                    if (err.code === 'ENOENT') {
-                        res.writeHead(503, { 'Content-Type': 'text/plain' });
-                        res.end('Feed is initializing or invalid genre, please try again.');
-                    } else {
-                        res.writeHead(500, { 'Content-Type': 'text/plain' });
-                        res.end('Internal Server Error');
-                        log.error('[SERVER] Error reading feed file:', err);
-                    }
+    if (targetFile) {
+        fs.readFile(path.join(FEEDS_DIR, targetFile), (err, content) => {
+            if (err) {
+                if (err.code === 'ENOENT') {
+                    res.writeHead(503, { 'Content-Type': 'text/plain' });
+                    res.end('Feed is initializing or invalid genre, please try again.');
                 } else {
-                    res.writeHead(200, { 'Content-Type': 'application/rss+xml' });
-                    res.end(content);
+                    res.writeHead(500, { 'Content-Type': 'text/plain' });
+                    res.end('Internal Server Error');
+                    log.error('[SERVER] Error reading feed file:', err);
                 }
-            });
-        } else {
-            res.writeHead(404, { 'Content-Type': 'text/plain' });
-            res.end('Not Found');
-        }
-    });
+            } else {
+                res.writeHead(200, { 'Content-Type': 'application/rss+xml' });
+                res.end(content);
+            }
+        });
+    } else {
+        res.writeHead(404, { 'Content-Type': 'text/plain' });
+        res.end('Not Found');
+    }
+});
 
-    // Fail with a clear message instead of a raw unhandled 'error' event
-    server.on('error', (e) => {
-        if (e.code === 'EADDRINUSE') {
-            log.error(`[SERVER] Port ${PORT} is already in use. Stop the other process or set PORT.`);
-        } else {
-            log.error('[SERVER] HTTP server error:', e);
-        }
-        process.exit(1);
-    });
+// Fail with a clear message instead of a raw unhandled 'error' event
+server.on('error', (e) => {
+    if (e.code === 'EADDRINUSE') {
+        log.error(`[SERVER] Port ${PORT} is already in use. Stop the other process or set PORT.`);
+    } else {
+        log.error('[SERVER] HTTP server error:', e);
+    }
+    // Without RSS the server is only a health check; Discord delivery still works
+    if (config.enableRSS) process.exit(1);
+});
 
-    server.listen(PORT, () => {
-        if (MERGE_FEEDS) {
-            log.info(`[SERVER] RSS Feed running at http://localhost:${PORT}/feed.xml`);
-        } else {
-            log.info(`[SERVER] RSS Feeds available at:`);
-            log.info(`http://localhost:${PORT}/`); // Index page
-            uniqueGenres.forEach(g => {
-                log.info(`http://localhost:${PORT}/feed-${g.replace(/_/g, '-')}.xml`);
-            });
-        }
-    });
-} else {
-    // If RSS is disabled, we might still want to keep the process alive if Discord is enabled
-    // The newswire class uses setInterval, so the process will stay alive unless crashed/stopped.
-    log.info('[SERVER] RSS Server is disabled in config.');
-}
+server.listen(PORT, () => {
+    if (!config.enableRSS) {
+        log.info(`[SERVER] RSS is disabled in config; serving only the health check at http://localhost:${PORT}/healthz`);
+    } else if (MERGE_FEEDS) {
+        log.info(`[SERVER] RSS Feed running at http://localhost:${PORT}/feed.xml`);
+    } else {
+        log.info(`[SERVER] RSS Feeds available at:`);
+        log.info(`http://localhost:${PORT}/`); // Index page
+        uniqueGenres.forEach(g => {
+            log.info(`http://localhost:${PORT}/feed-${g.replace(/_/g, '-')}.xml`);
+        });
+    }
+});
