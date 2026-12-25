@@ -3,6 +3,8 @@ node_modules
 .gitignore
 feeds
 config/newswire_articles.json
+.github
+AGENTS.md
 CLAUDE.md
 README.md
 images

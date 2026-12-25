@@ -20,8 +20,8 @@ WORKDIR /usr/src/app
 
 COPY package*.json ./
 
-# npm ci installs exactly what package-lock.json pins
-RUN npm ci
+# npm ci installs exactly what package-lock.json pins; dev tools are not needed at runtime
+RUN npm ci --omit=dev
 
 COPY . .
 
