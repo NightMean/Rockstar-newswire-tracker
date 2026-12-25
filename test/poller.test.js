@@ -180,12 +180,21 @@ test('tick skips while a previous refresh is still running', async () => {
     assert.strictEqual(poller.isRefreshing, true); // flag untouched by the skipped tick
 });
 
-test('tick resets the refreshing flag even when a cycle throws', async () => {
-    const api = makeApi();
-    api.fetchList = async () => { throw new Error('boom'); };
-    const poller = makePoller({ api });
+test('a failed token fetch is retried on the next tick', async () => {
+    let attempts = 0;
+    const notifier = makeNotifier(true);
+    const poller = makePoller({
+        notifier,
+        api: makeApi({ listResponses: [{ data: { posts: { results: [makePost('a')] } } }] }),
+        acquireHash: async () => {
+            if (++attempts === 1) throw new Error('no network');
+            return 'hash';
+        }
+    });
 
     await poller.tick();
+    assert.deepStrictEqual(notifier.calls, []);
 
-    assert.strictEqual(poller.isRefreshing, false);
+    await poller.tick();
+    assert.deepStrictEqual(notifier.calls, ['a']);
 });

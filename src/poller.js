@@ -30,33 +30,20 @@ class NewswirePoller {
         this.api = options.api || new NewswireApi(tagId);
         this.acquireHash = options.acquireHash || acquireHashWithRetries;
         this.rateLimitDelayMs = options.rateLimitDelayMs ?? RATE_LIMIT_DELAY_MS;
-        // Rotating persisted-query hash; fetched at startup, refreshed on expiry.
+        // Rotating persisted-query hash; fetched on the first cycle, refreshed on expiry.
         this.hash = null;
 
-        // Error boundary: a rejected start() must never become an unhandled
-        // rejection (that would kill the whole process). The failing genre
-        // stops being polled and the error is logged loudly instead.
-        if (options.autoStart !== false) {
-            this.start().catch(e => {
-                log.error(`[ERROR] Startup failed for genre "${this.genre}"; it will not be polled:`, e);
-            });
-        }
+        if (options.autoStart !== false) this.start();
     }
 
     async start() {
         await this.store.whenLoaded();
 
         log.info('[READY] Started news feed for ' + this.genre + '.');
-        this.hash = await this.acquireHash();
-
-        if (this.enableRSS) {
-            await this.updateRSS();
-        }
-
-        await this.processNewArticles(await this.getNewArticles());
-
-        this.isRefreshing = false;
-        setInterval(async () => this.tick(), this.refreshInterval);
+        // Scheduled before the first cycle so a failed start (e.g. no network
+        // at boot) is retried on the next refresh instead of ending the genre.
+        setInterval(() => this.tick(), this.refreshInterval);
+        await this.tick();
     }
 
     async tick() {
@@ -69,6 +56,8 @@ class NewswirePoller {
         this.isRefreshing = true;
         try {
             log.info('[REFRESH] Refreshing news feed for ' + this.genre);
+
+            if (!this.hash) this.hash = await this.acquireHash();
 
             if (this.enableRSS) {
                 await this.updateRSS();
