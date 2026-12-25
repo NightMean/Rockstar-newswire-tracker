@@ -74,6 +74,18 @@ class NewswirePoller {
         }
     }
 
+    // Resolves to the current article list, or null when the request failed.
+    async fetchPosts() {
+        const res = await this.requestListWithTokenRefresh();
+        const posts = res?.data?.posts?.results;
+        if (Array.isArray(posts)) return posts;
+        // res is null when the request itself failed, which is already logged
+        if (res) {
+            log.error(`[ERROR] Newswire list response for ${this.genre} contained no articles list: ${res.errors?.[0]?.message || 'unexpected response'}`);
+        }
+        return null;
+    }
+
     // Performs the list request, refreshing the rotating hash once if Rockstar
     // reports the persisted query as unknown. Resolves to the response object,
     // or null if the request ultimately failed.
@@ -103,11 +115,8 @@ class NewswirePoller {
     async getNewArticles() {
         log.info(`[CHECK] Checking for new articles in ${this.genre} (Limit: ${this.checkLimit})`);
         try {
-            const res = await this.requestListWithTokenRefresh();
-            if (!res || !res.data || !res.data.posts) return [];
-
-            const results = res.data.posts.results;
-            if (!results || results.length === 0) return [];
+            const results = await this.fetchPosts();
+            if (!results) return [];
 
             const foundNewArticles = [];
             // Check up to checkLimit articles
@@ -161,31 +170,26 @@ class NewswirePoller {
         }
     }
 
+    // Publishes the current articles through onRSSUpdate. On failure nothing is
+    // published, so the last good feed stays available to readers.
     async updateRSS() {
         try {
-            const res = await this.requestListWithTokenRefresh();
-
-            if (!res || !res.data || !res.data.posts) {
-                log.info('[RSS] No data received.');
-                return this.notifyRSS([]);
+            const posts = await this.fetchPosts();
+            if (!posts) {
+                log.warn(`[RSS] Keeping the previous feed for ${this.genre}.`);
+                return;
             }
 
             // Single pass over the article list: fetch full content and map to feed items.
             const feedItems = [];
-            for (const post of res.data.posts.results) {
+            for (const post of posts) {
                 feedItems.push(await this.toFeedItem(post));
             }
 
-            return this.notifyRSS(feedItems);
+            if (this.onRSSUpdate) this.onRSSUpdate(feedItems);
         } catch (e) {
             log.error('[RSS] Failed to fetch/parse feed data:', e);
-            return this.notifyRSS([]);
         }
-    }
-
-    notifyRSS(items) {
-        if (this.onRSSUpdate) this.onRSSUpdate(items);
-        return items;
     }
 
     async toFeedItem(post) {

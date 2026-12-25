@@ -153,18 +153,23 @@ test('requestListWithTokenRefresh refreshes the hash and retries once on expiry'
     assert.strictEqual(res.data.posts.results[0].id, 'ok');
 });
 
-test('updateRSS reports an empty batch through onRSSUpdate when the API fails', async () => {
-    const api = makeApi({ listResponses: [PERSISTED_QUERY_NOT_FOUND_RESPONSE] });
-    // Second refresh attempt also fails -> null response
-    api.fetchList = async () => { throw new Error('network down'); };
+test('updateRSS publishes nothing when the API fails, keeping the last good feed', async () => {
+    const api = makeApi({
+        listResponses: [
+            new Error('network down'),
+            { data: null, errors: [{ message: 'Internal server error' }] },
+            { data: { posts: { results: [makePost('a')] } } }
+        ]
+    });
     const rssItems = [];
     const poller = makePoller({ api, rssItems });
 
-    const items = await poller.updateRSS();
+    await poller.updateRSS();
+    await poller.updateRSS();
+    assert.deepStrictEqual(rssItems, []);
 
-    assert.deepStrictEqual(items, []);
-    assert.strictEqual(rssItems.length, 1);
-    assert.deepStrictEqual(rssItems[0], []);
+    await poller.updateRSS();
+    assert.deepStrictEqual(rssItems.map(items => items.map(i => i.id)), [['a']]);
 });
 
 test('tick skips while a previous refresh is still running', async () => {
