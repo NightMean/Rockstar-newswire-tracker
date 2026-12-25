@@ -165,15 +165,43 @@ function mapArticleSummary(post) {
     };
 }
 
-let tokenPromise = null;
+// Shares one token fetch between all genres. Callers whose hash was rejected
+// pass it as staleHash: only that generation is dropped, so genres that expire
+// together trigger a single new fetch.
+function createTokenCache(fetchToken) {
+    let tokenPromise = null;
+
+    return async function getToken(staleHash) {
+        if (tokenPromise) {
+            const cached = tokenPromise;
+            const hash = await cached;
+            if (hash !== staleHash) return hash;
+            if (tokenPromise === cached) tokenPromise = null;
+        }
+        if (!tokenPromise) {
+            const fetching = fetchToken();
+            tokenPromise = fetching;
+            // Allow a retry on the next call if this attempt failed
+            fetching.catch(() => {
+                if (tokenPromise === fetching) tokenPromise = null;
+            });
+        }
+        return tokenPromise;
+    };
+}
+
+const getHashToken = createTokenCache(() => {
+    log.info('[INIT] Fetching API Token (this may take a minute)...');
+    return fetchHashToken();
+});
 
 // Fetches the rotating API hash, retrying a bounded number of times so a
-// transient Chrome/page failure doesn't kill the genre's startup.
-async function acquireHashWithRetries() {
+// transient Chrome/page failure doesn't fail the whole poll cycle.
+async function acquireHashWithRetries(staleHash) {
     let lastError;
     for (let attempt = 1; attempt <= TOKEN_FETCH_ATTEMPTS; attempt++) {
         try {
-            return await getHashToken();
+            return await getHashToken(staleHash);
         } catch (e) {
             lastError = e;
             log.error(`[ERROR] Token fetch failed (attempt ${attempt}/${TOKEN_FETCH_ATTEMPTS}):`, e.message);
@@ -183,15 +211,6 @@ async function acquireHashWithRetries() {
         }
     }
     throw lastError;
-}
-
-function getHashToken() {
-    if (tokenPromise) return tokenPromise;
-    log.info('[INIT] Fetching API Token (this may take a minute)...');
-    tokenPromise = fetchHashToken();
-    // Allow a retry on the next call if this attempt failed
-    tokenPromise.catch(() => { tokenPromise = null; });
-    return tokenPromise;
 }
 
 // Fallback Chrome locations when Puppeteer has no bundled browser downloaded
@@ -256,8 +275,12 @@ async function fetchHashToken() {
         // kills the whole process. The real error is thrown from below instead.
         hashFound.catch(() => { });
 
-        await page.goto('https://www.rockstargames.com/newswire', { waitUntil: 'networkidle2', timeout: PAGE_LOAD_TIMEOUT_MS });
-        return await hashFound;
+        // The hash usually arrives before the page goes idle; a page that never
+        // goes idle must not discard a hash that was already captured.
+        const navigation = page.goto('https://www.rockstargames.com/newswire', { waitUntil: 'networkidle2', timeout: PAGE_LOAD_TIMEOUT_MS });
+        // Closing the browser early rejects the abandoned navigation
+        navigation.catch(() => { });
+        return await Promise.race([hashFound, navigation.then(() => hashFound)]);
     } catch (e) {
         throw (e instanceof Error) ? e : new Error(String(e));
     } finally {
@@ -270,5 +293,6 @@ module.exports = {
     NewswireApi,
     mapArticleSummary,
     acquireHashWithRetries,
+    createTokenCache,
     PERSISTED_QUERY_NOT_FOUND: 'PersistedQueryNotFound'
 };

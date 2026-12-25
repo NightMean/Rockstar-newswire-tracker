@@ -100,7 +100,7 @@ class NewswirePoller {
 
         log.info('[HASH] Token has expired, generating new one.');
         try {
-            this.hash = await this.acquireHash();
+            this.hash = await this.acquireHash(this.hash);
         } catch (e) {
             log.error('[ERROR] Token refresh failed:', e.message);
             return null;
