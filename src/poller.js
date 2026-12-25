@@ -228,7 +228,7 @@ class NewswirePoller {
             ],
             date: new Date(post.created),
             image: imageUrl,
-            category: this.genre
+            category: [{ name: this.genre }]
         };
     }
 }

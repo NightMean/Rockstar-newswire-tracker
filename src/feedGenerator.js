@@ -7,14 +7,7 @@ const log = require('./logger');
 
 async function generateFeeds(allArticles, { feedsDir, mergeFeeds }) {
     if (mergeFeeds) {
-        // Collect ALL items from all updated genres
-        let mergedItems = [];
-        Object.values(allArticles).forEach(items => {
-            mergedItems = mergedItems.concat(items);
-        });
-
-        // Sort by date descending
-        mergedItems.sort((a, b) => b.date - a.date);
+        const mergedItems = mergeItems(allArticles);
 
         const feed = await createFeedObject("Rockstar Newswire (Merged)", "Latest news from Rockstar Games (All Genres)");
         mergedItems.forEach(item => feed.addItem(item));
@@ -41,6 +34,19 @@ async function generateFeeds(allArticles, { feedsDir, mergeFeeds }) {
             log.error(`[RSS] Failed to write ${filename}:`, e);
         }
     }
+}
+
+// Combines the items of all genres, newest first. An article listed in several
+// genres appears once and carries the category of each of them.
+function mergeItems(allArticles) {
+    const byId = new Map();
+    for (const item of Object.values(allArticles).flat()) {
+        const existing = byId.get(item.id);
+        byId.set(item.id, existing
+            ? { ...existing, category: [...existing.category, ...item.category] }
+            : item);
+    }
+    return [...byId.values()].sort((a, b) => b.date - a.date);
 }
 
 async function createFeedObject(title, description) {
