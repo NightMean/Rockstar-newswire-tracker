@@ -7,7 +7,7 @@ services:
     ports:
       - "3000:3000"
     volumes:
-      # Mount config folder containing config.yaml and newswire.json
+      # Mount config folder containing config.yaml and newswire_articles.json
       - ./config:/usr/src/app/config
     environment:
       # Skip Puppeteer's bundled Chromium download; the image uses system Chrome

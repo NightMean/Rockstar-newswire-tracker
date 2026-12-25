@@ -36,7 +36,7 @@ services:
     ports:
       - "3000:3000"
     volumes:
-      # Mount config folder containing config.yaml and newswire.json
+      # Mount config folder containing config.yaml and newswire_articles.json
       - ./config:/usr/src/app/config
     environment:
       - PUPPETEER_SKIP_DOWNLOAD=true
@@ -55,7 +55,7 @@ docker-compose up -d
 
   - **Merged Mode (Default)**: `http://<your-docker-host>:3000/feed.xml`
   - **Separate Mode**: `http://<your-docker-host>:3000/feed-[genre].xml` (e.g., `http://<your-docker-host>:3000/feed-gta-online.xml`)
-- Configuration (`config.yaml`) and data (`newswire.json`) are mounted as volumes, so you can edit config or check data without entering the container.
+- Configuration (`config.yaml`) and data (`newswire_articles.json`) are mounted as volumes, so you can edit config or check data without entering the container.
 
 ### 3. Running Locally (Node.js)
 Ensure you have [Node.js](https://nodejs.org/) installed.
@@ -75,7 +75,7 @@ npm test
 ```yaml
 enableDiscord: true
 enableRSS: true
-mergeFeeds: false # true = one feed.xml; false = feed-genre.xml
+mergeFeeds: true # true = one feed.xml; false = feed-genre.xml
 
 # Discord Settings
 webhookUrl: "YOUR_WEBHOOK_URL_HERE"
@@ -84,7 +84,7 @@ discordAvatarUrl: "https://..."
 dateFormat: "DD/MM/YYYY"
 
 checkLimit: 5 # Check latest 5 articles per refresh
-refreshInterval: 120 # Minutes
+refreshInterval: 120 # Minutes (maximum 35791, about 24 days)
 genres:
   - latest
   # - gta_online
@@ -110,28 +110,27 @@ See `config.yaml` for the full list of supported genres. You can uncomment any g
 For developers who want to integrate the newswire into their own applications:
 
 ```javascript
-/* 
-    Usage: new newswire(genre, options);
-    genre: String (One of the supported categories)
-    options: Object { 
-        webhookUrl (string), 
-        enableRSS (boolean), 
-        refreshInterval (ms),
-        discordProfileName (string),
-        discordAvatarUrl (string),
-        dateFormat (string),
-        checkLimit (number)
-    }
-*/
+const { NewswirePoller } = require('./src/poller');
+const { DiscordNotifier } = require('./src/discordNotifier');
+const { genres } = require('./src/newswireApi');
+const articleStore = require('./src/articleStore');
 
-const { newswire } = require('./src/newswire');
-const tracker = new newswire('gta_online', {
-    webhookUrl: 'https://discord.com/api/webhooks/...',
-    enableRSS: true,
-    refreshInterval: 7200000,
-    discordProfileName: 'My Tracker', // Optional
-    dateFormat: 'DD/MM/YYYY', // Optional
-    checkLimit: 5 // Optional (Default: 5, Min: 1)
+// Starts polling immediately
+new NewswirePoller({
+    genre: 'gta_online',
+    tagId: genres.gta_online,
+    store: articleStore, // Remembers delivered articles in config/newswire_articles.json
+    notifier: new DiscordNotifier({
+        webhookUrl: 'https://discord.com/api/webhooks/...', // null disables Discord
+        profileName: 'My Tracker',
+        dateFormat: 'DD/MM/YYYY' // or 'MM/DD/YYYY'
+    }),
+    onRSSUpdate: (items) => console.log(items.length), // Called when enableRSS is true
+    options: {
+        enableRSS: true,
+        refreshInterval: 7200000, // Milliseconds (default: 2 hours)
+        checkLimit: 5 // Default: 5
+    }
 });
 ```
 
