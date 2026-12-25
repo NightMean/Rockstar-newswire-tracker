@@ -19,6 +19,7 @@ let config;
 try {
     const fileContents = fs.readFileSync('./config/config.yaml', 'utf8');
     config = yaml.load(fileContents);
+    if (config === null || typeof config !== 'object') throw new Error('the file is empty or is not a list of settings');
 } catch (e) {
     log.error('[ERROR] Failed to load config.yaml:', e);
     process.exit(1);
@@ -36,11 +37,16 @@ if (config.enableDiscord && (!config.webhookUrl || config.webhookUrl === 'YOUR_W
 }
 // A mistyped webhook URL would silently post article data to an arbitrary host
 if (config.enableDiscord && !isValidDiscordWebhookUrl(config.webhookUrl)) {
-    log.error('[ERROR] webhookUrl does not look like a Discord webhook URL (expected https://discord.com/api/webhooks/...). Got: ' + config.webhookUrl);
+    log.error('[ERROR] webhookUrl does not look like a Discord webhook URL (expected https://discord.com/api/webhooks/...).');
     process.exit(1);
 }
 
 const genres = config.genres || ['latest'];
+const unknownGenres = Array.isArray(genres) ? genres.filter(g => !Object.hasOwn(GENRE_TAG_IDS, g)) : [];
+if (!Array.isArray(genres) || genres.length === 0 || unknownGenres.length > 0) {
+    log.error(`[ERROR] config.genres must be a list of supported genres, got: ${JSON.stringify(unknownGenres.length > 0 ? unknownGenres : genres)}. Supported: ${Object.keys(GENRE_TAG_IDS).join(', ')}`);
+    process.exit(1);
+}
 // A genre listed twice would spawn two pollers for the same feed and can
 // double-send Discord notifications on the first poll race.
 const uniqueGenres = [...new Set(genres)];
@@ -64,11 +70,12 @@ const PORT = process.env.PORT || 3000;
 // Default to merged if not specified
 const MERGE_FEEDS = config.mergeFeeds !== false;
 
-// Validate refresh interval: must be a positive number of minutes, otherwise
-// the polling interval would be degenerate (e.g. setInterval(..., 0) hot-loop).
+// Validate refresh interval: setInterval turns 0 and anything above a 32-bit
+// millisecond count into a 1 ms hot-loop against the Rockstar API.
+const MAX_REFRESH_INTERVAL_MINUTES = Math.floor((2 ** 31 - 1) / 60000);
 const refreshIntervalMinutes = Number(config.refreshInterval);
-if (!Number.isFinite(refreshIntervalMinutes) || refreshIntervalMinutes <= 0) {
-    log.error('[ERROR] config.refreshInterval must be a positive number of minutes, got: ' + JSON.stringify(config.refreshInterval));
+if (!(refreshIntervalMinutes > 0 && refreshIntervalMinutes <= MAX_REFRESH_INTERVAL_MINUTES)) {
+    log.error(`[ERROR] config.refreshInterval must be a positive number of minutes up to ${MAX_REFRESH_INTERVAL_MINUTES}, got: ${JSON.stringify(config.refreshInterval)}`);
     process.exit(1);
 }
 
