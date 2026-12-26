@@ -18,14 +18,17 @@ A lightweight, customizable, powerful tool to track the latest [Rockstar Games N
 ## Installation & Usage
 
 ### 1. Configuration
-The application is configured via `config.yaml`.
-1. Configure `config.yaml`.
+The application is configured via `config/config.yaml`.
+1. Clone this repository, or for Docker only, create a `config` folder and download the [default `config.yaml`](https://raw.githubusercontent.com/NightMean/Rockstar-newswire-tracker/master/config/config.yaml) into it.
 2. Enable or disable features (`enableDiscord`, `enableRSS`, `mergeFeeds`).
 3. Set your **Discord Webhook URL** (if using Discord integration).
 4. Set the **Refresh Interval** in minutes (default is 120 minutes = 2 hours).
 5. Uncomment the **genres** (news categories) you want to track. By default, only `latest` is enabled.
 
 ### 2. Running with Docker (Recommended)
+The image supports `amd64` (x86-64) hosts only.
+
+1. Save this as `docker-compose.yml` next to the `config` folder:
 
 ```yaml
 services:
@@ -47,10 +50,16 @@ services:
       # - DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
 ```
 
-2. Run the container:
+2. On Linux, let the container user (UID 1000) write to the config folder. Otherwise the tracker cannot remember sent articles and posts them again after every restart. This also applies when you update from version 2.0.x:
 
 ```bash
-docker-compose up -d
+sudo chown -R 1000:1000 ./config
+```
+
+3. Run the container:
+
+```bash
+docker compose up -d
 ```
 
   - **Merged Mode (Default)**: `http://<your-docker-host>:3000/feed.xml`
@@ -80,7 +89,7 @@ mergeFeeds: true # true = one feed.xml; false = feed-genre.xml
 # Discord Settings
 webhookUrl: "YOUR_WEBHOOK_URL_HERE"
 discordProfileName: "Rockstar Newswire Tracker"
-discordAvatarUrl: "https://..."
+# discordAvatarUrl: "https://example.com/avatar.png" # Optional, replaces the default avatar
 dateFormat: "DD/MM/YYYY"
 
 checkLimit: 5 # Check latest 5 articles per refresh
