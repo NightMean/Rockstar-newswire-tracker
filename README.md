@@ -33,7 +33,7 @@ The image supports `amd64` (x86-64) hosts only.
 ```yaml
 services:
   rockstar-newswire-tracker:
-    image: nightmean/rockstar-newswire:2.1.3
+    image: nightmean/rockstar-newswire:2.1.4
     container_name: rockstar-newswire-tracker
     restart: unless-stopped
     ports:
