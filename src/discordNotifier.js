@@ -20,6 +20,10 @@ const requestOptions = {
     timeout: REQUEST_TIMEOUT_MS,
 };
 
+// All genres post to the same webhook, so articles are delivered one at a time.
+// In parallel they would use up each other's rate limit and retries.
+let deliveryQueue = Promise.resolve();
+
 class DiscordNotifier {
     constructor({ webhookUrl, profileName, avatarUrl, dateFormat }) {
         this.webhookUrl = webhookUrl;
@@ -33,6 +37,12 @@ class DiscordNotifier {
     // leaves the article unseen so delivery is retried next refresh).
     async send(article) {
         if (!this.webhookUrl) return true;
+        const delivery = deliveryQueue.then(() => this.deliverWithRetries(article));
+        deliveryQueue = delivery.catch(() => { }); // The caller handles the error
+        return delivery;
+    }
+
+    async deliverWithRetries(article) {
         log.info(`[NEW] ${article.title} (${article.link})`);
 
         const payload = this.buildPayload(article);
