@@ -32,6 +32,8 @@ class NewswirePoller {
         this.rateLimitDelayMs = options.rateLimitDelayMs ?? RATE_LIMIT_DELAY_MS;
         // Rotating persisted-query hash; fetched on the first cycle, refreshed on expiry.
         this.hash = null;
+        // Article ID -> content of the last published feed
+        this.lastContent = new Map();
 
         if (options.autoStart !== false) this.start();
     }
@@ -193,6 +195,7 @@ class NewswirePoller {
                 feedItems.push(await this.toFeedItem(post));
             }
 
+            this.lastContent = new Map(feedItems.map(item => [item.id, item.content]));
             if (this.onRSSUpdate) this.onRSSUpdate(feedItems);
         } catch (e) {
             log.error('[RSS] Failed to fetch/parse feed data:', e);
@@ -205,7 +208,8 @@ class NewswirePoller {
             imageUrl = post.preview_images_parsed.newswire_block.d16x9;
         } catch (e) { /* preview image shape differs; fall back to empty */ }
 
-        let content = post.title; // Default fall back
+        // Used when the article request fails
+        let content = this.lastContent.get(post.id.toString()) ?? post.title;
 
         try {
             const fullArticle = await this.api.fetchArticle(post.id);

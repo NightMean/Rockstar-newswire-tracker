@@ -191,6 +191,19 @@ test('updateRSS publishes nothing when the API fails, keeping the last good feed
     assert.deepStrictEqual(rssItems.map(items => items.map(i => i.id)), [['a']]);
 });
 
+test('updateRSS keeps the full content of an article whose request fails', async () => {
+    const list = { data: { posts: { results: [makePost('a')] } } };
+    const api = makeApi({ listResponses: [list, list], article: { title: 'Title a', content: '<p>Full text</p>' } });
+    const rssItems = [];
+    const poller = makePoller({ api, rssItems });
+
+    await poller.updateRSS();
+    api.fetchArticle = async () => null;
+    await poller.updateRSS();
+
+    assert.deepStrictEqual(rssItems.map(items => items[0].content), ['<p>Full text</p>', '<p>Full text</p>']);
+});
+
 test('tick skips while a previous refresh is still running', async () => {
     let fetchCalls = 0;
     const api = makeApi();
