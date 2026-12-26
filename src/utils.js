@@ -43,13 +43,25 @@ function isValidDiscordWebhookUrl(url) {
     return typeof url === 'string' && DISCORD_WEBHOOK_URL_PATTERN.test(url);
 }
 
+const IMAGE_BASE_URL = "https://media-rockstargames-com.akamaized.net";
+
+// Renders an image node of the article tree, or nothing if it has no source.
+function renderImage(image) {
+    const source = image?.sources?.en_us;
+    let src = typeof source === 'string' ? source : (source?.desktop || source?.mobile);
+    if (!src) return "";
+    if (src.startsWith('/')) src = IMAGE_BASE_URL + src;
+    const alt = image._memoq?.alt || "Article Image";
+    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" /><br/>`;
+}
+
 // Converts a Rockstar Tina CMS article tree into RSS-safe HTML content.
 // Pure: takes the post payload, returns an HTML string.
 
 function parseContent(post) {
-    if (!post.tina || !post.tina.payload || !post.tina.payload.content) return post.title;
+    // Articles from before the Tina CMS carry their whole body as HTML instead
+    if (!post.tina?.payload?.content) return post.content || post.title;
 
-    const imgBase = "https://media-rockstargames-com.akamaized.net";
     let autoHtml = "";
 
     // Add Subtitle (escaped: CMS text interpolated into HTML)
@@ -71,21 +83,8 @@ function parseContent(post) {
             // Handle EventInfo / FeaturedEventInfo (Sections with optional Images and Titles)
             if (['EventInfo', 'FeaturedEventInfo'].includes(node._template)) {
                 // 1. Images
-                if (node.images && Array.isArray(node.images)) {
-                    node.images.forEach(imgEntry => {
-                        if (imgEntry.image && imgEntry.image.sources) {
-                            let src = "";
-                            if (imgEntry.image.sources.en_us) {
-                                src = imgEntry.image.sources.en_us.desktop || imgEntry.image.sources.en_us.mobile;
-                            }
-                            if (src) {
-                                if (src.startsWith('/')) src = imgBase + src;
-                                const alt = imgEntry.image._memoq?.alt || "Article Image";
-                                // Removing conflicting styles, just standard img
-                                sectionHtml += `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" /><br/>`;
-                            }
-                        }
-                    });
+                if (Array.isArray(node.images)) {
+                    sectionHtml += node.images.map(entry => renderImage(entry.image)).join("");
                 }
 
                 // 2. Title (Heading) (escaped: CMS text interpolated into HTML)
@@ -155,12 +154,18 @@ function parseContent(post) {
                 return sectionHtml;
             }
 
-            // Fallback: Traverse generic object keys if it's strictly a container we missed
-            // But generally sticking to the templates above is cleaner.
-            // However, let's process 'content' key if it exists on unknown nodes
-            if (node.content) {
-                return traverse(node.content);
+            // Everything else: section entries (GroupOfItems, Carousel, Discounts)
+            // have numeric template names, so render whichever known fields exist
+            // instead of matching names. Titles are plain text; descriptions and
+            // texts are ready-made HTML like HTMLElement content.
+            sectionHtml += renderImage(node.image);
+            if (node._memoq?.title) {
+                sectionHtml += `<h3><strong>${escapeHtml(node._memoq.title)}</strong></h3>`;
             }
+            sectionHtml += (node._memoq?.description || "") + (node._memoq?.text || "");
+            return sectionHtml + [
+                node.plainImage, node.top, node.text, node.content, node.items, node.discountsGridList, node.bottom
+            ].map(traverse).join("");
         }
         return "";
     };

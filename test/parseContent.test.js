@@ -56,3 +56,21 @@ test('parseContent falls back to the title when traversal yields nothing', () =>
     const html = parseContent(postWith([{ _template: 'RockstarVideoPlayer' }]));
     assert.strictEqual(html, 'Fallback Title');
 });
+
+test('parseContent renders section entries of containers with numeric templates', () => {
+    const html = parseContent(postWith([{
+        _template: 'GroupOfItems',
+        items: [{
+            _template: '0',
+            image: { sources: { en_us: { mobile: '/img/b.jpg' } } },
+            _memoq: { title: 'Bonus <Cars>', description: '<p>Claim the <b>Kuruma</b></p>' }
+        }]
+    }, {
+        _template: 'Discounts',
+        items: [{ _template: '2', discountsGridList: { content: [{ _template: '0', _memoq: { title: 'License' } }] } }]
+    }]));
+    assert.ok(html.includes('akamaized.net/img/b.jpg"'));
+    assert.ok(html.includes('Bonus &lt;Cars&gt;'));
+    assert.ok(html.includes('<p>Claim the <b>Kuruma</b></p>'));
+    assert.ok(html.includes('License'));
+});
