@@ -37,14 +37,18 @@ async function generateFeeds(allArticles, { feedsDir, mergeFeeds }) {
 }
 
 // Combines the items of all genres, newest first. An article listed in several
-// genres appears once and carries the category of each of them.
+// genres appears once and carries the category of each of them. The longest
+// content wins: a genre whose article request failed has only the title.
 function mergeItems(allArticles) {
     const byId = new Map();
     for (const item of Object.values(allArticles).flat()) {
         const existing = byId.get(item.id);
-        byId.set(item.id, existing
-            ? { ...existing, category: [...existing.category, ...item.category] }
-            : item);
+        if (!existing) {
+            byId.set(item.id, item);
+            continue;
+        }
+        const fullest = item.content.length > existing.content.length ? item : existing;
+        byId.set(item.id, { ...fullest, category: [...existing.category, ...item.category] });
     }
     return [...byId.values()].sort((a, b) => b.date - a.date);
 }
