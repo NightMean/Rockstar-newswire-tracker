@@ -235,6 +235,14 @@ async function launchBrowser() {
     }
 }
 
+// Reads the persisted-query hash from the URL of a NewswireList request.
+function extractListHash(url) {
+    const extensions = new URL(url).searchParams.get('extensions');
+    const hash = JSON.parse(extensions)?.persistedQuery?.sha256Hash;
+    if (!hash) throw new Error('The NewswireList request carries no persisted-query hash');
+    return hash;
+}
+
 async function fetchHashToken() {
     const browser = await launchBrowser();
 
@@ -254,20 +262,20 @@ async function fetchHashToken() {
                 reject(new Error('Timed out waiting for NewswireList request on the Newswire page'));
             }, TOKEN_WAIT_TIMEOUT_MS);
             page.on('request', interceptedRequest => {
-                if (interceptedRequest.url().includes('operationName=NewswireList')) {
-                    const url = interceptedRequest.url();
-                    const params = url.split('?')[1];
-                    const query = new URLSearchParams(params);
-                    for (const pair of query.entries()) {
-                        if (pair[0] == 'extensions' && pair[1]) {
-                            clearTimeout(timer);
-                            interceptedRequest.abort();
-                            resolve(JSON.parse(pair[1])['persistedQuery']['sha256Hash']);
-                            return;
-                        }
-                    }
+                const url = interceptedRequest.url();
+                if (!url.includes('operationName=NewswireList')) {
+                    interceptedRequest.continue();
+                    return;
                 }
-                interceptedRequest.continue();
+                // An exception in this handler would become an unhandled
+                // rejection inside Puppeteer and end the whole process.
+                try {
+                    resolve(extractListHash(url));
+                } catch (e) {
+                    reject(e);
+                }
+                clearTimeout(timer);
+                interceptedRequest.abort();
             });
         });
         // If navigation fails first, this promise would otherwise sit pending

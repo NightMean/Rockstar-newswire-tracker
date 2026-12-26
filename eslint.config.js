@@ -18,6 +18,7 @@ module.exports = [
                 setTimeout: 'readonly',
                 clearTimeout: 'readonly',
                 setInterval: 'readonly',
+                URL: 'readonly',
                 URLSearchParams: 'readonly',
                 fetch: 'readonly',
                 navigator: 'readonly',
