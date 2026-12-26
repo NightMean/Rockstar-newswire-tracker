@@ -62,7 +62,7 @@ test('parseContent renders section entries of containers with numeric templates'
         _template: 'GroupOfItems',
         items: [{
             _template: '0',
-            image: { sources: { en_us: { mobile: '/img/b.jpg' } } },
+            image: { sources: { en_us: { mobile: '/img/b.jpg' } }, _memoq: { caption: '<p>By an artist</p>' } },
             _memoq: { title: 'Bonus <Cars>', description: '<p>Claim the <b>Kuruma</b></p>' }
         }]
     }, {
@@ -70,6 +70,7 @@ test('parseContent renders section entries of containers with numeric templates'
         items: [{ _template: '2', discountsGridList: { content: [{ _template: '0', _memoq: { title: 'License' } }] } }]
     }]));
     assert.ok(html.includes('akamaized.net/img/b.jpg"'));
+    assert.ok(html.includes('<p>By an artist</p>'));
     assert.ok(html.includes('Bonus &lt;Cars&gt;'));
     assert.ok(html.includes('<p>Claim the <b>Kuruma</b></p>'));
     assert.ok(html.includes('License'));

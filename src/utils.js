@@ -52,13 +52,14 @@ function isValidDiscordWebhookUrl(url) {
 const IMAGE_BASE_URL = "https://media-rockstargames-com.akamaized.net";
 
 // Renders an image node of the article tree, or nothing if it has no source.
+// The caption (artist credits) is ready-made HTML like HTMLElement content.
 function renderImage(image) {
     const source = image?.sources?.en_us;
     let src = typeof source === 'string' ? source : (source?.desktop || source?.mobile);
     if (!src) return "";
     if (src.startsWith('/')) src = IMAGE_BASE_URL + src;
     const alt = image._memoq?.alt || "Article Image";
-    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" /><br/>`;
+    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" /><br/>${image._memoq?.caption || ""}`;
 }
 
 // Converts a Rockstar Tina CMS article tree into RSS-safe HTML content.
@@ -154,7 +155,7 @@ function parseContent(post) {
                         embedCode = embedCode.replace(/width="\d+"/g, 'width="100%"');
                         embedCode = embedCode.replace(/height="\d+"/g, 'style="aspect-ratio: 16/9;"');
 
-                        sectionHtml += embedCode + "<br/>";
+                        sectionHtml += embedCode + "<br/>" + (item._memoq?.caption || "");
                     }
                 });
                 return sectionHtml;
