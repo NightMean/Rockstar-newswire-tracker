@@ -23,6 +23,10 @@ const loaded = new Promise((resolve) => {
         } else {
             try {
                 articles = jsonString ? JSON.parse(jsonString) : {};
+                // Entries added to an array or null would be lost on save
+                if (articles === null || typeof articles !== 'object' || Array.isArray(articles)) {
+                    throw new Error('expected a JSON object of article IDs');
+                }
             } catch (e) {
                 log.error('[ERROR] Failed to parse articles JSON (First 50 chars):', jsonString.substring(0, 50));
                 log.error('[ERROR] Parse error:', e);
@@ -54,6 +58,14 @@ function release(articleId) {
     claimed.delete(articleId);
 }
 
+// Throws when markSeen could not save. Tests with a new file, because saving
+// creates one next to the database instead of writing to it directly.
+function assertWritable() {
+    const probePath = newsDir + '.probe';
+    fs.writeFileSync(probePath, '');
+    fs.unlinkSync(probePath);
+}
+
 function markSeen(articleId, url) {
     if (!articles || articles[articleId]) return;
     articles[articleId] = url;
@@ -72,5 +84,6 @@ module.exports = {
     has,
     claim,
     release,
+    assertWritable,
     markSeen
 };

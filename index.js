@@ -114,6 +114,16 @@ log.info(`[INIT] Enabled Genres: ${uniqueGenres.join(', ')}`);
 log.info(`[INIT] Services: Discord=${config.enableDiscord}, RSS=${config.enableRSS}`);
 log.info(`[INIT] RSS Mode: ${MERGE_FEEDS ? 'Merged (feed.xml)' : 'Separate (feed-[genre].xml)'}`);
 
+// Delivery still works without saving, so this must not stop the service, but
+// every restart would post the latest articles again
+if (config.enableDiscord) {
+    try {
+        articleStore.assertWritable();
+    } catch (e) {
+        log.error(`[ERROR] The config folder is not writable (${e.message}). Sent articles cannot be remembered and will be posted again after a restart. With Docker on Linux, run: sudo chown -R 1000:1000 ./config`);
+    }
+}
+
 uniqueGenres.forEach(genre => {
     new NewswirePoller({
         genre,

@@ -25,9 +25,10 @@ RUN npm ci --omit=dev
 
 COPY . .
 
-# Pre-create the feeds output directory writable by the runtime user
-# (the container runs as 'node', which cannot write into the root-owned app dir)
-RUN mkdir -p /usr/src/app/feeds && chown node:node /usr/src/app/feeds
+# Make the feeds output and config directories writable by the runtime user
+# (the container runs as 'node', which cannot write into the root-owned app dir).
+# A bind-mounted config folder keeps the ownership it has on the host.
+RUN mkdir -p feeds && chown -R node:node feeds config
 
 # Liveness probe for orchestrators: /healthz answers as soon as the HTTP
 # server is up (token fetch may take a while, hence the generous start period)
