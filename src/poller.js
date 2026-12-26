@@ -188,6 +188,8 @@ class NewswirePoller {
             // Single pass over the article list: fetch full content and map to feed items.
             const feedItems = [];
             for (const post of posts) {
+                // Some 2013 posts have no English title or body; RSS needs one of them
+                if (!post.title) continue;
                 feedItems.push(await this.toFeedItem(post));
             }
 
