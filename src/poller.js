@@ -8,7 +8,7 @@ const {
     acquireHashWithRetries,
     NewswireApi
 } = require('./newswireApi');
-const { parseContent } = require('./utils');
+const { parseContent, parsePublishDate } = require('./utils');
 
 const DEFAULT_REFRESH_INTERVAL_MS = 7.2e+6; // 2 hours in milliseconds
 const RATE_LIMIT_DELAY_MS = 1000;
@@ -226,7 +226,7 @@ class NewswirePoller {
                     link: "https://www.rockstargames.com"
                 }
             ],
-            date: new Date(post.created),
+            date: parsePublishDate(post.created),
             image: imageUrl,
             category: [{ name: this.genre }]
         };

@@ -29,6 +29,12 @@ function formatDate(date, format) {
     return `${day}/${month}/${year}`;
 }
 
+// Parses the publish time of an article. Rockstar sends it as UTC but without a
+// timezone ("12/10/26, 3:00 PM"), which Date would read as the server's local time.
+function parsePublishDate(created) {
+    return new Date(/[AP]M$/i.test(created) ? `${created} UTC` : created);
+}
+
 // Validates an HTTP request path against the exact shape of served feed files
 // ("/feed-<genre>.xml") and returns the local filename, or null if the path
 // does not match. Prevents path traversal like /feed-../secret.xml.
@@ -179,6 +185,7 @@ module.exports = {
     escapeHtml,
     parseContent,
     formatDate,
+    parsePublishDate,
     sanitizeFeedFilename,
     isValidDiscordWebhookUrl
 };
